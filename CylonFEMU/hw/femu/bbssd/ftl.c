@@ -926,7 +926,9 @@ static uint64_t ssd_write(struct ssd *ssd, NvmeRequest *req)
     for (lpn = start_lpn; lpn <= end_lpn; lpn++) {
         bentry = buffer_lookup_entry(buffer, lpn);
 
-        if (bentry) {//buffer hit must not be happened
+        if (bentry) {//buffer hit
+            //usleep(1);
+            //must not be happened
             // printf("[W_Buffer]: lpn(%" PRId64 ") cache hit!! %s. THIS MUST NOT BE HAPPENED!!\n", lpn, ssd->ssdname);
             
             bentry->dirty = true;
@@ -1156,6 +1158,7 @@ static void *ftl_thread(void *arg)
 
                     if (read)   buffer->read_hit++;
                     else        buffer->write_hit++;
+                   
                     buffer_insert_entry(buffer, bentry, INSERT_NO_PREFETCH);
                 }
                 else {//buffer miss: fetch from NAND
@@ -1164,7 +1167,7 @@ static void *ftl_thread(void *arg)
 
                     if (read)   buffer->read_miss++;
                     else        buffer->write_miss++;
-                    
+
                     ppa = get_maptbl_ent(ssd, lpn);
                     if (mapped_ppa(&ppa) && valid_ppa(ssd, &ppa)) {
                         creq->ncmd->cmd = NAND_READ;
@@ -1190,11 +1193,25 @@ static void *ftl_thread(void *arg)
                         lat += ssd_advance_status(ssd, &new_ppa, creq->ncmd);
                         
                     }
-                    creq->expire_time += lat;
+                    //creq->expire_time += lat;
+                    creq->expire_time = qemu_clock_get_ns(QEMU_CLOCK_REALTIME) + lat; //pj_modi: fix expire_time to use current FTL processing time, not VM-exit time
                     rc = femu_ring_enqueue(ssd->cxl_resp, (void *)&creq, 1);
 
                     buffer_insert_entry(buffer, bentry, INSERT_PREFETCH);
                 }
+                /*
+                if (read) {
+                    uint64_t total_reads = buffer->read_hit + buffer->read_miss;
+                    if (total_reads > 0 && total_reads % 10000 == 0) {
+                        fprintf(stderr, "[FEMU] CXL read hit: %lu, miss: %lu, hit_rate: %.2f%%\n", 
+                                buffer->read_hit, buffer->read_miss, 
+                                100.0 * buffer->read_hit / total_reads);
+                    }
+                }
+                
+                */
+                    
+                
                 /* clean one line if needed (in the background) */
                 if (should_gc(ssd)) {
                     do_gc(ssd, false);

@@ -124,7 +124,8 @@ static u64* dualslot_get_sptep(u64 lpn)
 
 static inline u64 make_mmio_spte(u64 gfn)
 {
-    return (gfn << PAGE_SHIFT) | MMIO_MASK;
+    // return (gfn << PAGE_SHIFT) | MMIO_MASK;
+    return 0;  // R=W=X=0 → forces EPT violation on any access
 }
 
 static inline u64 make_direct_spte(u64 lpn)
@@ -163,12 +164,11 @@ int femu_kvm_spte_set_mmio_flag(uint64_t gfn, lpn_t lpn)
     u64 *sptep = dualslot_get_sptep(lpn);
     u64 prev = *sptep;
     *sptep = make_mmio_spte(gfn);
-    
-    return 0;
-    // /* Not reached */
-    // return kvm_set_spte_flag(gfn, lpn, 0);
 
-    kvm_set_spte_flag(gfn, lpn, 0x576);
+    return 0; // shared EPT leaf updated directly, KVM handles INVEPT on next EPT violation
+    // return kvm_set_spte_flag(gfn, lpn, 0); // ioctl approach (Cylon-I, slower)
+
+    kvm_set_spte_flag(gfn, lpn, 0x576); /* dead code below, kept for reference */
     sptep = dualslot_get_sptep(lpn);
     printf("%s, [gfn:0x%lx, lpn:0x%lx] change from 0x%llx to 0x%llx\n", __func__, gfn, lpn, prev, *sptep);
     return 0;
@@ -225,6 +225,18 @@ int femu_kvm_set_user_memory_region(FemuCtrl *n)
 
     init_spt(mem);
     init = true;
+
+    /* Initialize all EPTEs to Trap state so that first access triggers
+     * EPT violation → FEMU cache controller (automatic DER) */
+    {
+        uint64_t gfn_base = mem.guest_phys_addr >> 12;
+        lpn_t max_lpn = mem.memory_size >> PAGE_SHIFT;
+        for (lpn_t lpn = 0; lpn < max_lpn; lpn++) {
+            u64 *sptep = dualslot_get_sptep(lpn);
+            *sptep = make_mmio_spte(gfn_base + lpn);
+        }
+        printf("Initialized %ld pages to Trap state\n", (long)max_lpn);
+    }
 
     return ret;
 }

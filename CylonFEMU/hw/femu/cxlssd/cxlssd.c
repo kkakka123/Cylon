@@ -281,7 +281,7 @@ static void wait_for_buf_update(FemuCtrl *n, uint64_t addr, int c)
                 now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);  
             } while(now < req->expire_time);
 
-            // printf("addr 0x%lx, start: %ld, end: %ld, duration: %ld, actual: %ld\n", addr, creq.expire_time, req->expire_time, req->expire_time-creq.expire_time, now-creq.expire_time);
+            //printf("addr 0x%lx, start: %ld, end: %ld, duration: %ld, actual: %ld\n", addr, creq.expire_time, req->expire_time, req->expire_time-creq.expire_time, now-creq.expire_time);
             break;
         }
     }
@@ -481,7 +481,8 @@ static uint16_t get_lsa(struct FemuCtrl *n, void *buf, uint64_t size, uint64_t o
     
     char new_logfilename[100];
     uint64_t time;
-    f = fopen("/home/necsst/cxlssd_buffer.txt", "a+");
+    // f = fopen("/home/necsst/cxlssd_buffer.txt", "a+");
+    f = fopen("/tmp/cxlssd_buffer.txt", "a+");
     assert(f != NULL);
     struct buffer *buffer = &n->ssd->dram_buffer;
     switch(size) {
